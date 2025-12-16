@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeLoop 3000 // Experimental Audiovisual Looper</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
+
+        :root {
+            --bg-color: #050505;
+            --ui-bg: #111;
+            --panel-bg: rgba(20, 20, 20, 0.95);
+            --accent: #00ff88;
+            --accent-dim: #005533;
+            --text: #e0e0e0;
+            --border: #333;
+            --grid-line: rgba(0, 255, 136, 0.1);
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            background-image:
+                linear-gradient(rgba(0, 255, 136, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 136, 0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+            font-family: 'Space Mono', monospace;
+            color: var(--text);
+            user-select: none;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Main App Window Layout */
+        #app-window {
+            display: grid;
+            grid-template-columns: 80px 1fr 200px;
+            /* Tools | Canvas | Props */
+            grid-template-rows: 60px 1fr 100px;
+            /* Header | Main | Timeline */
+            width: 95vw;
+            height: 90vh;
+            max-width: 1400px;
+            background: var(--ui-bg);
+            border: 1px solid var(--border);
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header {
+            grid-column: 1 / -1;
+            background: var(--panel-bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            justify-content: space-between;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: var(--accent);
+            letter-spacing: -1px;
+        }
+
+        .subtitle {
+            font-size: 0.7rem;
+            color: #666;
+            margin-left: 10px;
+        }
+
+        /* Tools (Left Sidebar) */
+        #tools-sidebar {
+            grid-column: 1;
+            grid-row: 2;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 20px;
+            gap: 10px;
+        }
+
+        /* Canvas Area (Center) */
+        #viewport {
+            grid-column: 2;
+            grid-row: 2;
+            position: relative;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* The actual container for Three.js */
+        #canvas-stage {
+            width: 512px;
+            height: 512px;
+            border: 2px solid var(--border);
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            position: relative;
+            background: #1a1a1a;
+            flex-shrink: 0;
+        }
+
+        /* Properties (Right Sidebar) */
+        #props-sidebar {
+            grid-column: 3;
+            grid-row: 2;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Timeline (Bottom) */
+        #timeline-area {
+            grid-column: 1 / -1;
+            grid-row: 3;
+            background: var(--panel-bg);
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 20px;
+        }
+
+        /* UI Components */
+        .tool-btn {
+            width: 50px;
+            height: 50px;
+            background: #222;
+            border: 1px solid var(--border);
+            color: #888;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.0rem;
+            transition: all 0.2s;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        .tool-btn:hover {
+            color: var(--text);
+            border-color: #666;
+        }
+
+        .tool-btn.active {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px var(--accent-dim);
+        }
+
+        #btn-rainbow.active {
+            background: linear-gradient(45deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff);
+            color: white;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+            border: 1px solid white;
+        }
+
+        .control-group {
+            margin-bottom: 10px;
+        }
+
+        .label {
+            font-size: 0.7rem;
+            color: #666;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+            display: block;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: transparent;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px;
+            width: 12px;
+            background: var(--accent);
+            margin-top: -5px;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 2px;
+            background: #444;
+        }
+
+        input[type="color"] {
+            width: 100%;
+            height: 30px;
+            border: none;
+            background: none;
+            cursor: pointer;
+        }
+
+        select {
+            width: 100%;
+            background: #222;
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 5px;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        /* Timeline Strip */
+        .timeline-strip {
+            display: flex;
+            gap: 4px;
+            overflow-x: auto;
+            padding: 10px 0;
+            height: 50px;
+            align-items: center;
+        }
+
+        .frame-cell {
+            width: 30px;
+            height: 40px;
+            background: #222;
+            border: 1px solid #444;
+            flex-shrink: 0;
+            cursor: pointer;
+            position: relative;
+            transition: 0.1s;
+        }
+
+        .frame-cell:hover {
+            border-color: #666;
+        }
+
+        .frame-cell.active {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+            transform: translateY(-2px);
+        }
+
+        .frame-cell.has-content::after {
+            content: '';
+            position: absolute;
+            bottom: 4px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 4px;
+            background: #fff;
+            border-radius: 50%;
+        }
+
+        /* Transport Controls */
+        .transport {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 5px;
+        }
+
+        .t-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--accent);
+            padding: 5px 10px;
+            font-family: inherit;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+
+        .t-btn:hover {
+            background: var(--accent-dim);
+        }
+
+        .t-btn.active {
+            background: var(--accent);
+            color: #000;
+        }
+
+        /* Visualizer Overlay Text */
+        #viz-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 8rem;
+            opacity: 0;
+            pointer-events: none;
+            font-weight: bold;
+            mix-blend-mode: overlay;
+            transition: opacity 0.2s;
+            z-index: 5;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+
+        .modal.visible {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--ui-bg);
+            padding: 40px;
+            border: 1px solid var(--accent);
+            text-align: center;
+            max-width: 400px;
+        }
+
+        .separator {
+            width: 100%;
+            height: 1px;
+            background: #333;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="app-window">
+        <!-- Header -->
+        <header>
+            <div style="display:flex; align-items:baseline;">
+                <h1>VibeLoop 3000</h1>
+                <span class="subtitle">v1.3 // FLEX_FRAMES</span>
+            </div>
+            <div style="font-size: 0.8rem; color: #888;">
+                <span id="status-msg">READY</span>
+            </div>
+        </header>
+
+        <!-- Tools (Left) -->
+        <aside id="tools-sidebar">
+            <div class="tool-btn active" id="btn-pixel" title="Pixel Brush">P</div>
+            <div class="tool-btn" id="btn-vector" title="Vector Brush">V</div>
+            <div class="tool-btn" id="btn-rainbow" title="Rainbow Brush" style="color: plum;">R</div>
+            <div class="tool-btn" id="btn-eraser" title="Eraser">E</div>
+
+            <div class="separator"></div>
+
+            <div class="tool-btn" id="btn-copy" title="Copy Frame [C]" style="font-size: 0.7rem;">CPY</div>
+            <div class="tool-btn" id="btn-paste-next" title="Paste to Next Empty [V]" style="font-size: 0.7rem;">PST>>
+            </div>
+
+            <div class="separator"></div>
+
+            <div class="tool-btn" id="btn-clear" title="Clear Frame [X]">X</div>
+        </aside>
+
+        <!-- Main Viewport (Center) -->
+        <main id="viewport">
+            <!-- This is the constrained window for the canvas -->
+            <div id="canvas-stage"></div>
+            <div id="viz-overlay">VIBE</div>
+        </main>
+
+        <!-- Properties (Right) -->
+        <aside id="props-sidebar">
+            <div class="control-group">
+                <span class="label">Color</span>
+                <input type="color" id="color-picker" value="#00ff88">
+            </div>
+
+            <div class="control-group">
+                <span class="label">Brush Size: <span id="size-val">10</span></span>
+                <input type="range" id="brush-size" min="1" max="50" value="10">
+            </div>
+
+            <div class="control-group">
+                <span class="label">Loop Length</span>
+                <select id="loop-length">
+                    <option value="2">2 Frames</option>
+                    <option value="4">4 Frames</option>
+                    <option value="8">8 Frames</option>
+                    <option value="12">12 Frames</option>
+                    <option value="16" selected>16 Frames</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <span class="label">Animation Speed: <span id="fps-val">12</span></span>
+                <input type="range" id="anim-speed" min="1" max="60" value="12">
+            </div>
+
+            <div class="control-group">
+                <span class="label">Onion Skin</span>
+                <button class="t-btn" id="btn-onion" style="width:100%">OFF</button>
+            </div>
+
+            <div class="control-group" style="margin-top:auto;">
+                <span class="label">Audio Input</span>
+                <button class="t-btn" id="btn-mic" style="width:100%">ACTIVATE MIC</button>
+            </div>
+        </aside>
+
+        <!-- Timeline (Bottom) -->
+        <section id="timeline-area">
+            <div class="transport">
+                <button class="t-btn" id="btn-play">PLAY / PAUSE</button>
+                <span class="label" id="step-display" style="margin-left:auto;">FRAME 1/16</span>
+            </div>
+            <div class="timeline-strip" id="timeline">
+                <!-- Frames generated by JS -->
+            </div>
+        </section>
+    </div>
+
+    <!-- Start Modal -->
+    <div id="start-modal" class="modal visible">
+        <div class="modal-content">
+            <h1 style="font-size: 2rem; margin-bottom: 20px;">VibeLoop 3000</h1>
+            <p>Experimental Art & Music Looper.</p>
+            <p style="font-size: 0.8rem; color: #888; margin-bottom: 30px;">
+                NEW: Adjustable Loop Lengths.<br>
+                Use [C] to Copy, [V] to Paste to next blank frame.
+            </p>
+            <button class="t-btn active" id="btn-start-app"
+                style="font-size: 1.2rem; padding: 15px 30px;">INITIALIZE</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        /**
+         * VibeLoop 3000 - v1.3
+         * Added: Loop Length Selector (Adjustable Frames)
+         */
+
+        // --- Configuration ---
+        const CONFIG = {
+            textureSize: 512,
+            maxFrames: 16, // Max storage
+            defaultBpm: 120,
+            bgColor: '#1a1a1a',
+        };
+
+        // --- State ---
+        const State = {
+            isPlaying: false,
+            currentFrameIndex: 0,
+            loopLength: 16, // Current active loop size
+            frames: [],
+            clipboard: null, // Holds ImageData
+            brush: {
+                type: 'pixel',
+                size: 10,
+                color: '#00ff88',
+                isDrawing: false,
+                lastPos: null
+            },
+            onionSkin: false,
+            fps: 12,
+            lastFrameTime: 0,
+            audio: {
+                active: false,
+                context: null,
+                analyser: null,
+                dataArray: null,
+                low: 0, mid: 0, high: 0
+            }
+        };
+
+        // --- DOM Elements ---
+        const stage = document.getElementById('canvas-stage');
+        const timeline = document.getElementById('timeline');
+        const statusMsg = document.getElementById('status-msg');
+
+        // --- 2D Drawing Setup ---
+        const drawingCanvas = document.createElement('canvas');
+        drawingCanvas.width = CONFIG.textureSize;
+        drawingCanvas.height = CONFIG.textureSize;
+        const ctx = drawingCanvas.getContext('2d', { willReadFrequently: true });
+
+        // Initialize empty frames
+        for (let i = 0; i < CONFIG.maxFrames; i++) {
+            ctx.clearRect(0, 0, CONFIG.textureSize, CONFIG.textureSize);
+            State.frames.push(ctx.getImageData(0, 0, CONFIG.textureSize, CONFIG.textureSize));
+        }
+
+        // --- Three.js Setup ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+        camera.position.z = 1;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+        renderer.setSize(stage.clientWidth, stage.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        stage.appendChild(renderer.domElement);
+
+        const texture = new THREE.CanvasTexture(drawingCanvas);
+        texture.minFilter = THREE.NearestFilter;
+        texture.magFilter = THREE.NearestFilter;
+
+        const geometry = new THREE.PlaneGeometry(2, 2);
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                tDiffuse: { value: texture },
+                uTime: { value: 0 },
+                uAudioLow: { value: 0 },
+                uAudioHigh: { value: 0 }
+            },
+            vertexShader: `
+                varying vec2 vUv;
+                uniform float uTime;
+                uniform float uAudioLow;
+                void main() {
+                    vUv = uv;
+                    vec3 pos = position;
+                    // Bass Thump
+                    float scale = 1.0 + (uAudioLow * 0.1);
+                    gl_Position = vec4(pos * scale, 1.0);
+                }
+            `,
+            fragmentShader: `
+                uniform sampler2D tDiffuse;
+                uniform float uTime;
+                uniform float uAudioHigh;
+                varying vec2 vUv;
+
+                void main() {
+                    vec2 uv = vUv;
+                    // Glitch / Shake on High Freq
+                    if(uAudioHigh > 0.5) {
+                        uv.x += sin(uv.y * 50.0 + uTime * 20.0) * 0.01 * uAudioHigh;
+                    }
+                    vec4 color = texture2D(tDiffuse, uv);
+                    
+                    // Simple scanline
+                    if(mod(gl_FragCoord.y, 4.0) < 2.0) color.rgb *= 0.95;
+
+                    if(color.a < 0.1) discard; 
+                    gl_FragColor = color;
+                }
+            `,
+            transparent: true
+        });
+
+        const plane = new THREE.Mesh(geometry, material);
+        scene.add(plane);
+
+
+        // --- Interaction Logic ---
+        function getLocalUV(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            if (clientX < rect.left || clientX > rect.right ||
+                clientY < rect.top || clientY > rect.bottom) {
+                return null;
+            }
+            const u = (clientX - rect.left) / rect.width;
+            const v = (clientY - rect.top) / rect.height;
+            return { x: u, y: 1 - v };
+        }
+
+        function draw(uv, isDown) {
+            if (!uv) return;
+
+            const x = uv.x * CONFIG.textureSize;
+            const y = (1 - uv.y) * CONFIG.textureSize;
+
+            ctx.lineWidth = State.brush.size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Determine Color
+            let drawColor = State.brush.color;
+            if (State.brush.type === 'rainbow') {
+                const hue = (Date.now() / 5) % 360; // Fast cycle
+                drawColor = `hsl(${hue}, 100%, 50%)`;
+            }
+
+            if (State.brush.type === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = drawColor;
+                ctx.fillStyle = drawColor;
+            }
+
+            if (isDown || !State.brush.lastPos) {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                State.brush.lastPos = { x, y };
+            }
+
+            if (State.brush.type === 'pixel' || State.brush.type === 'rainbow') {
+                // Pixel / Rainbow blocky
+                const gridSize = Math.max(1, Math.floor(State.brush.size / 2));
+                const snapX = Math.floor(x / gridSize) * gridSize;
+                const snapY = Math.floor(y / gridSize) * gridSize;
+                ctx.fillRect(snapX, snapY, gridSize, gridSize);
+            } else {
+                // Vector / Smooth
+                ctx.beginPath();
+                ctx.moveTo(State.brush.lastPos.x, State.brush.lastPos.y);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+
+            State.brush.lastPos = { x, y };
+            texture.needsUpdate = true;
+        }
+
+        // --- Event Listeners ---
+        function handleStart(clientX, clientY) {
+            const uv = getLocalUV(clientX, clientY);
+            if (uv) {
+                State.brush.isDrawing = true;
+                draw(uv, true);
+            }
+        }
+        function handleMove(clientX, clientY) {
+            if (!State.brush.isDrawing) return;
+            const uv = getLocalUV(clientX, clientY);
+            if (uv) draw(uv, false);
+        }
+        function handleEnd() {
+            if (State.brush.isDrawing) {
+                State.brush.isDrawing = false;
+                State.brush.lastPos = null;
+                saveCurrentFrame();
+            }
+        }
+
+        window.addEventListener('mousedown', e => handleStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', e => handleMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', handleEnd);
+        window.addEventListener('touchstart', e => {
+            const uv = getLocalUV(e.touches[0].clientX, e.touches[0].clientY);
+            if (uv) e.preventDefault();
+            handleStart(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        window.addEventListener('touchmove', e => {
+            if (State.brush.isDrawing) e.preventDefault();
+            handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        window.addEventListener('touchend', handleEnd);
+
+
+        // --- Frame & Logic ---
+        function saveCurrentFrame() {
+            State.frames[State.currentFrameIndex] = ctx.getImageData(0, 0, CONFIG.textureSize, CONFIG.textureSize);
+            updateTimelineUI();
+        }
+
+        function loadFrame(index) {
+            // Safety check
+            if (index >= State.loopLength) index = 0;
+
+            ctx.clearRect(0, 0, CONFIG.textureSize, CONFIG.textureSize);
+
+            // Onion Skin
+            if (State.onionSkin) {
+                const prevIndex = (index - 1 + State.loopLength) % State.loopLength;
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = CONFIG.textureSize; tempCanvas.height = CONFIG.textureSize;
+                tempCanvas.getContext('2d').putImageData(State.frames[prevIndex], 0, 0);
+
+                ctx.save();
+                ctx.globalAlpha = 0.3;
+                ctx.drawImage(tempCanvas, 0, 0);
+                ctx.restore();
+            }
+
+            // Current Frame
+            if (State.onionSkin) {
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = CONFIG.textureSize; tempCanvas.height = CONFIG.textureSize;
+                tempCanvas.getContext('2d').putImageData(State.frames[index], 0, 0);
+                ctx.drawImage(tempCanvas, 0, 0);
+            } else {
+                ctx.putImageData(State.frames[index], 0, 0);
+            }
+
+            State.currentFrameIndex = index;
+            texture.needsUpdate = true;
+            updateTimelineUI();
+            document.getElementById('step-display').innerText = `FRAME ${index + 1}/${State.loopLength}`;
+        }
+
+        // --- Copy / Paste Logic ---
+        function isFrameEmpty(imageData) {
+            const data = new Uint32Array(imageData.data.buffer);
+            for (let i = 0; i < data.length; i++) {
+                if (data[i] !== 0) return false;
+            }
+            return true;
+        }
+
+        function handleCopy() {
+            saveCurrentFrame();
+            const src = State.frames[State.currentFrameIndex];
+            State.clipboard = new ImageData(
+                new Uint8ClampedArray(src.data),
+                src.width,
+                src.height
+            );
+            statusMsg.innerText = "FRAME COPIED";
+            setTimeout(() => statusMsg.innerText = "READY", 1000);
+        }
+
+        function handlePasteNext() {
+            if (!State.clipboard) {
+                statusMsg.innerText = "CLIPBOARD EMPTY";
+                return;
+            }
+
+            // Find next empty frame (Respecting Loop Length)
+            let targetIndex = -1;
+            for (let i = 1; i < State.loopLength; i++) {
+                const checkIndex = (State.currentFrameIndex + i) % State.loopLength;
+                if (isFrameEmpty(State.frames[checkIndex])) {
+                    targetIndex = checkIndex;
+                    break;
+                }
+            }
+
+            if (targetIndex === -1) {
+                targetIndex = (State.currentFrameIndex + 1) % State.loopLength;
+                statusMsg.innerText = "NO EMPTY FOUND -> OVERWRITING NEXT";
+            } else {
+                statusMsg.innerText = `PASTED TO FRAME ${targetIndex + 1}`;
+            }
+
+            State.currentFrameIndex = targetIndex;
+
+            State.frames[targetIndex] = new ImageData(
+                new Uint8ClampedArray(State.clipboard.data),
+                State.clipboard.width,
+                State.clipboard.height
+            );
+
+            loadFrame(targetIndex);
+            setTimeout(() => statusMsg.innerText = "READY", 1000);
+        }
+
+        // --- Audio Logic ---
+        async function initAudio() {
+            if (State.audio.active) return;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                State.audio.context = new AudioCtx();
+                const source = State.audio.context.createMediaStreamSource(stream);
+                State.audio.analyser = State.audio.context.createAnalyser();
+                State.audio.analyser.fftSize = 256;
+                source.connect(State.audio.analyser);
+                State.audio.dataArray = new Uint8Array(State.audio.analyser.frequencyBinCount);
+                State.audio.active = true;
+
+                const btn = document.getElementById('btn-mic');
+                btn.classList.add('active');
+                btn.innerText = "MIC ACTIVE";
+                document.getElementById('viz-overlay').style.opacity = 0.2;
+            } catch (err) {
+                alert("Audio init failed. Check permissions.");
+            }
+        }
+
+        function updateAudio() {
+            if (!State.audio.active) return;
+            State.audio.analyser.getByteFrequencyData(State.audio.dataArray);
+
+            let low = 0, high = 0;
+            const len = State.audio.dataArray.length;
+            for (let i = 0; i < len; i++) {
+                const val = State.audio.dataArray[i] / 255;
+                if (i < len * 0.3) low += val;
+                else if (i > len * 0.7) high += val;
+            }
+            State.audio.low = low / (len * 0.3);
+            State.audio.high = high / (len * 0.3);
+
+            material.uniforms.uAudioLow.value = THREE.MathUtils.lerp(material.uniforms.uAudioLow.value, State.audio.low, 0.2);
+            material.uniforms.uAudioHigh.value = THREE.MathUtils.lerp(material.uniforms.uAudioHigh.value, State.audio.high, 0.2);
+
+            if (State.audio.low > 0.4) {
+                stage.style.borderColor = State.brush.type === 'rainbow' ? '#fff' : State.brush.color;
+            } else {
+                stage.style.borderColor = 'var(--border)';
+            }
+        }
+
+        // --- UI & Controls ---
+        function initTimeline() {
+            timeline.innerHTML = '';
+            // Only create cells for the active Loop Length
+            for (let i = 0; i < State.loopLength; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'frame-cell';
+                cell.onclick = () => {
+                    State.isPlaying = false;
+                    document.getElementById('btn-play').classList.remove('active');
+                    loadFrame(i);
+                };
+                timeline.appendChild(cell);
+            }
+            updateTimelineUI();
+        }
+
+        function updateTimelineUI() {
+            const cells = timeline.children;
+            for (let i = 0; i < cells.length; i++) {
+                if (i === State.currentFrameIndex) cells[i].classList.add('active');
+                else cells[i].classList.remove('active');
+
+                if (State.frames[i] && !isFrameEmpty(State.frames[i])) {
+                    cells[i].classList.add('has-content');
+                } else {
+                    cells[i].classList.remove('has-content');
+                }
+            }
+        }
+
+        function initUI() {
+            // Bind Tools
+            const setBtn = (id, type) => {
+                document.getElementById(id).onclick = () => setTool(type);
+            };
+            setBtn('btn-pixel', 'pixel');
+            setBtn('btn-vector', 'vector');
+            setBtn('btn-rainbow', 'rainbow');
+            setBtn('btn-eraser', 'eraser');
+
+            document.getElementById('btn-copy').onclick = handleCopy;
+            document.getElementById('btn-paste-next').onclick = handlePasteNext;
+
+            document.getElementById('btn-clear').onclick = () => {
+                ctx.clearRect(0, 0, CONFIG.textureSize, CONFIG.textureSize);
+                saveCurrentFrame();
+                texture.needsUpdate = true;
+            };
+
+            // Bind Props
+            document.getElementById('color-picker').oninput = (e) => State.brush.color = e.target.value;
+            document.getElementById('brush-size').oninput = (e) => {
+                State.brush.size = parseInt(e.target.value);
+                document.getElementById('size-val').innerText = State.brush.size;
+            };
+            document.getElementById('anim-speed').oninput = (e) => {
+                State.fps = parseInt(e.target.value);
+                document.getElementById('fps-val').innerText = State.fps;
+            };
+
+            // Loop Length Handler
+            document.getElementById('loop-length').onchange = (e) => {
+                const newLength = parseInt(e.target.value);
+                State.loopLength = newLength;
+                // If we are currently outside bounds, jump back
+                if (State.currentFrameIndex >= newLength) {
+                    State.currentFrameIndex = 0;
+                }
+                initTimeline();
+                loadFrame(State.currentFrameIndex);
+            };
+
+            document.getElementById('btn-onion').onclick = (e) => {
+                State.onionSkin = !State.onionSkin;
+                e.target.innerText = State.onionSkin ? "ON" : "OFF";
+                e.target.classList.toggle('active');
+                loadFrame(State.currentFrameIndex);
+            };
+            document.getElementById('btn-mic').onclick = initAudio;
+
+            document.getElementById('btn-play').onclick = (e) => {
+                State.isPlaying = !State.isPlaying;
+                e.target.classList.toggle('active');
+            };
+
+            document.getElementById('btn-start-app').onclick = () => {
+                document.getElementById('start-modal').classList.remove('visible');
+                initTimeline();
+                loadFrame(0);
+            };
+
+            // Keys
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'KeyC') handleCopy();
+                if (e.code === 'KeyV') handlePasteNext();
+                if (e.code === 'Digit1') setTool('pixel');
+                if (e.code === 'Digit2') setTool('vector');
+                if (e.code === 'Digit3') setTool('rainbow');
+                if (e.code === 'Digit4') setTool('eraser');
+            });
+        }
+
+        function setTool(type) {
+            State.brush.type = type;
+            document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`btn-${type}`).classList.add('active');
+            statusMsg.innerText = `TOOL: ${type.toUpperCase()}`;
+        }
+
+        // --- Loop ---
+        function animate(time) {
+            requestAnimationFrame(animate);
+            updateAudio();
+            material.uniforms.uTime.value = time * 0.001;
+
+            if (State.isPlaying) {
+                const interval = 1000 / State.fps;
+                if (time - State.lastFrameTime > interval) {
+                    const nextFrame = (State.currentFrameIndex + 1) % State.loopLength; // Loop relative to Active length
+
+                    ctx.clearRect(0, 0, CONFIG.textureSize, CONFIG.textureSize);
+                    ctx.putImageData(State.frames[nextFrame], 0, 0);
+                    texture.needsUpdate = true;
+
+                    State.currentFrameIndex = nextFrame;
+                    State.lastFrameTime = time;
+                    updateTimelineUI();
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(stage.clientWidth, stage.clientHeight);
+            renderer.render(scene, camera);
+        });
+
+        initUI();
+        animate(0);
+
+    </script>
+</body>
+
+</html>
